@@ -1,0 +1,26 @@
+ancestor: null
+releases:
+  0.1.0:
+    changes:
+      minor_changes:
+      - Complete validation and partial updates for pfBlockerNG general and IP settings.
+      - Manage IPv4 group feeds and custom lists with validated pfSense aliases, interfaces,
+        gateways, and protocols.
+      - Support forced updates, cron checks, and reloads for all lists, IP lists,
+        or DNS blocklists.
+    fragments:
+    - pfblockerng_modules.yml
+    modules:
+    - description: Manage pfBlockerNG IPv4 groups.
+      name: pfsense_pfblockerng_category_ipv4
+      namespace: ''
+    - description: Manage pfBlockerNG general settings.
+      name: pfsense_pfblockerng_general
+      namespace: ''
+    - description: Manage pfBlockerNG IP settings.
+      name: pfsense_pfblockerng_ip
+      namespace: ''
+    - description: Run a pfBlockerNG update, cron check, or reload.
+      name: pfsense_pfblockerng_update
+      namespace: ''
+    release_date: '2026-11-28'

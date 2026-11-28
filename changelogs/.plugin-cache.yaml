@@ -1,0 +1,41 @@
+objects:
+  role: {}
+plugins:
+  become: {}
+  cache: {}
+  callback: {}
+  cliconf: {}
+  connection: {}
+  eda_event_filter: {}
+  eda_event_source: {}
+  filter: {}
+  httpapi: {}
+  inventory: {}
+  lookup: {}
+  module:
+    pfsense_pfblockerng_category_ipv4:
+      description: Manage pfBlockerNG IPv4 groups
+      name: pfsense_pfblockerng_category_ipv4
+      namespace: ''
+      version_added: 0.1.0
+    pfsense_pfblockerng_general:
+      description: Manage pfBlockerNG general settings
+      name: pfsense_pfblockerng_general
+      namespace: ''
+      version_added: 0.1.0
+    pfsense_pfblockerng_ip:
+      description: Manage pfBlockerNG IP settings
+      name: pfsense_pfblockerng_ip
+      namespace: ''
+      version_added: 0.1.0
+    pfsense_pfblockerng_update:
+      description: Run a pfBlockerNG update, cron check, or reload
+      name: pfsense_pfblockerng_update
+      namespace: ''
+      version_added: 0.1.0
+  netconf: {}
+  shell: {}
+  strategy: {}
+  test: {}
+  vars: {}
+version: 0.1.0
