@@ -1,0 +1,10 @@
+---
+- name: Smoke-test a disposable pfSense appliance
+  hosts: pfsense
+  gather_facts: false
+  tasks:
+    - name: Wait for appliance startup to finish
+      ansible.builtin.import_tasks: common/wait_ready.yml
+
+    - name: Verify Ansible can execute a module on the appliance
+      ansible.builtin.ping:

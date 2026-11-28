@@ -1,0 +1,4 @@
+minor_changes:
+  - Complete validation and partial updates for pfBlockerNG general and IP settings.
+  - Manage IPv4 group feeds and custom lists with validated pfSense aliases, interfaces, gateways, and protocols.
+  - Support forced updates, cron checks, and reloads for all lists, IP lists, or DNS blocklists.
