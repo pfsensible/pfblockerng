@@ -1,8 +1,15 @@
 # pfSense system tests
 
-The starter playbook waits for pfSense to finish booting, verifies that Ansible
-can execute a module over SSH, and installs the collection's package if needed.
-Add collection-specific tasks after package setup in `playbook.yml`.
+The playbook installs pfBlockerNG if needed, enables it, and processes a
+synthetic IPv4 deny group on LAN. The group uses a documentation address in a
+local custom list, so it requires no external feed. The scenario checks the
+live appliance state.
+
+- The source and destination block rules referencing the group are loaded in PF on
+  LAN (`vtnet1`), and the PF table contains the test address.
+- The appliance crontab contains the hourly feed job at minute 15 and the
+  daily maintenance job.
+- The cron scheduler and pfBlockerNG filter log daemon are running.
 
 ## Appliance image
 
@@ -19,11 +26,10 @@ production credentials out of the image.
 
 ## Package selection
 
-The runner reads the collection name from `galaxy.yml` and defaults to
-`pfSense-pkg-<name>`. For example, `pfsensible.frr` uses `pfSense-pkg-frr`.
-The unrenamed template and `pfsensible.core` default to a package-free smoke test.
-If the package name differs from the collection name, pass its exact name with
-`--package` or set `PFSENSE_PACKAGE`. Use `--package ''` to skip package setup.
+The runner defaults to `pfSense-pkg-pfBlockerNG`. Use
+`--package pfSense-pkg-pfBlockerNG-devel` or set `PFSENSE_PACKAGE` to test a
+different package build. If pfBlockerNG is already installed on the image, use
+`--package ''` to skip package installation and run with WAN egress disabled.
 
 When a package is selected, the runner allows outbound traffic on the VM's WAN.
 If the package is missing, the guest's configured repository must provide it and
@@ -43,7 +49,7 @@ python3 tests/system/run.py --image /path/to/pfsense-ci.qcow2
 The runner boots a temporary overlay and writes logs to `tests/output/system`.
 For another run, use `--output` to select a new or empty directory.
 
-If your tests use `pfsensible.core`, install it with
+Install the `pfsensible.core` dependency with
 `ansible-galaxy collection install 'pfsensible.core:>=0.7.2'` or set
 `ANSIBLE_COLLECTIONS_PATH` to the directory containing its `ansible_collections`
 tree. The runner searches the checkout under test first.
@@ -54,5 +60,5 @@ Set the repository Actions variables `PFSENSE_VM_IMAGE_URL` to an HTTPS URL
 and `PFSENSE_VM_IMAGE_SHA256` to the SHA-256 of the downloaded file. The download
 may be an uncompressed qcow2 image or one compressed with gzip or xz. The job
 skips when the URL is unset and uploads its logs as `pfsense-system-evidence`.
-Set the optional `PFSENSE_PACKAGE` Actions variable to override the inferred
+Set the optional `PFSENSE_PACKAGE` Actions variable to override the default
 package name.

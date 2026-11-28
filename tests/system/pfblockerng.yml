@@ -1,0 +1,85 @@
+---
+- name: Configure IP rules on the LAN
+  pfsensible.pfblockerng.pfsense_pfblockerng_ip:
+    inbound_interface: [lan]
+    inbound_deny_action: block
+    outbound_interface: [lan]
+    outbound_deny_action: block
+    enable_float: false
+    enable_log: true
+
+- name: Configure a synthetic IPv4 deny group without external feeds
+  pfsensible.pfblockerng.pfsense_pfblockerng_category_ipv4:
+    aliasname: AnsibleSmoke
+    description: Ansible appliance test
+    action: Deny_Both
+    aliaslog: enabled
+    cron: Never
+    custom: 203.0.113.45/32
+    row: []
+
+- name: Enable pfBlockerNG and schedule hourly updates at minute 15
+  pfsensible.pfblockerng.pfsense_pfblockerng_general:
+    enable_cb: true
+    pfb_keep: true
+    pfb_interval: "1"
+    pfb_min: "15"
+
+- name: Process the synthetic IPv4 list
+  pfsensible.pfblockerng.pfsense_pfblockerng_update:
+    force: update
+
+- name: Wait for PF to load the source and destination block rules on LAN
+  ansible.builtin.command:
+    argv: [/sbin/pfctl, -sr]
+  register: pfb_loaded_rules
+  changed_when: false
+  until:
+    - pfb_loaded_rules.rc == 0
+    - pfb_loaded_rules.stdout is search(pfb_source_rule, multiline=True)
+    - pfb_loaded_rules.stdout is search(pfb_destination_rule, multiline=True)
+  retries: 20
+  delay: 3
+  vars:
+    pfb_source_rule: '^block (?:drop )?in .*on vtnet1(?: |$).*from <pfB_AnsibleSmoke_v4> to any(?: |$)'
+    # For interface rules, pfSense filters both source and destination matches as packets enter LAN.
+    pfb_destination_rule: '^block (?:drop )?in .*on vtnet1(?: |$).*from any to <pfB_AnsibleSmoke_v4>(?: |$)'
+
+- name: Verify PF loaded the synthetic blocklist address
+  ansible.builtin.command:
+    argv: [/sbin/pfctl, -t, pfB_AnsibleSmoke_v4, -T, show]
+  register: pfb_table
+  changed_when: false
+  failed_when: >-
+    pfb_table.rc != 0 or
+    not (pfb_table.stdout is search('^\s*203\.0\.113\.45(?:/32)?\s*$', multiline=True))
+
+- name: Read the appliance system crontab
+  ansible.builtin.command:
+    argv: [/bin/cat, /etc/crontab]
+  register: pfb_crontab
+  changed_when: false
+
+- name: Verify the feed update and daily maintenance cron entries
+  ansible.builtin.assert:
+    that:
+      - (pfb_crontab.stdout_lines | select('match', pfb_feed_cron) | list | length) == 1
+      - (pfb_crontab.stdout_lines | select('match', pfb_maintenance_cron) | list | length) == 1
+    fail_msg: >-
+      Expected one hourly feed update and one daily maintenance job in /etc/crontab.
+      Found {{ pfb_crontab.stdout_lines | select('search', 'pfblockerng[.]php (cron|dcc)') | list }}.
+  vars:
+    pfb_feed_cron: '^\s*15\s+\*\s+\*\s+\*\s+\*\s+root\s+/usr/local/bin/php\s+/usr/local/www/pfblockerng/pfblockerng\.php\s+cron(?:\s|$)'
+    pfb_maintenance_cron: '^\s*0\s+(?:[01]?[0-9]|2[0-3])\s+\*\s+\*\s+\*\s+root\s+/usr/local/bin/php\s+/usr/local/www/pfblockerng/pfblockerng\.php\s+dcc(?:\s|$)'
+
+- name: Wait for cron and the pfBlockerNG filter log daemon
+  ansible.builtin.command:
+    argv: "{{ item }}"
+  register: pfb_daemon
+  changed_when: false
+  until: pfb_daemon.rc == 0
+  retries: 15
+  delay: 2
+  loop:
+    - [/usr/bin/pgrep, -lx, cron]
+    - [/usr/bin/pgrep, -fl, 'php_pfb.*pfblockerng[.]inc filterlog']
