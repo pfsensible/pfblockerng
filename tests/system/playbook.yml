@@ -8,3 +8,7 @@
 
     - name: Verify Ansible can execute a module on the appliance
       ansible.builtin.ping:
+
+    - name: Prepare the collection's pfSense package
+      ansible.builtin.include_tasks: common/install_package.yml
+      when: system_package | default('') | length > 0

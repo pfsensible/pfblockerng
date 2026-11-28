@@ -92,6 +92,7 @@ jobs:
       - name: Run tests against the disposable pfSense VM
         env:
           APPLIANCE_IMAGE: ${{ runner.temp }}/pfsense-base.qcow2
+          PFSENSE_PACKAGE: ${{ vars.PFSENSE_PACKAGE }}
         run: python tests/system/run.py --image "$APPLIANCE_IMAGE"
 
       - name: Upload appliance test evidence
