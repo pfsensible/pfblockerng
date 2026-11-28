@@ -1,0 +1,45 @@
+<pfsense>
+  <version>24.0</version>
+  <system><hostname>firewall</hostname></system>
+  <interfaces>
+    <wan><if>vtnet0</if><descr>WAN</descr></wan>
+    <lan><if>vtnet1</if><descr>LAN</descr></lan>
+    <opt1><if>vtnet2</if><descr>Guest network</descr></opt1>
+  </interfaces>
+  <aliases>
+    <alias><name>web_ports</name><type>port</type></alias>
+    <alias><name>web_network</name><type>network</type></alias>
+  </aliases>
+  <gateways>
+    <gateway_item><name>new_gateway</name></gateway_item>
+    <gateway_group><name>failover_group</name></gateway_group>
+  </gateways>
+  <installedpackages>
+    <package><name>pfblockerng</name></package>
+    <pfblockerng>
+      <config>
+        <enable_cb>on</enable_cb>
+        <pfb_keep>on</pfb_keep>
+        <pfb_min>45</pfb_min>
+        <log_max_log>nolimit</log_max_log>
+      </config>
+    </pfblockerng>
+    <pfblockerngipsettings>
+      <config>
+        <suppression>on</suppression>
+        <inbound_interface>wan</inbound_interface>
+        <outbound_interface>lan</outbound_interface>
+        <maxmind_key>fixture_license</maxmind_key>
+        <asn_token>fixture_token</asn_token>
+      </config>
+    </pfblockerngipsettings>
+    <pfblockernglistsv4>
+      <config>
+        <aliasname>existing</aliasname>
+        <description>Existing group</description>
+        <action>Deny_Both</action>
+        <row><format>auto</format><state>Enabled</state><url>https://example.org/old?key=fixture_secret</url><header>original</header></row>
+      </config>
+    </pfblockernglistsv4>
+  </installedpackages>
+</pfsense>
