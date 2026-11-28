@@ -105,6 +105,7 @@ def main():
     parser.add_argument("--ssh-port", type=int, default=2222)
     parser.add_argument("--boot-timeout", type=int, default=600)
     parser.add_argument("--ansible-playbook", default="ansible-playbook")
+    parser.add_argument("--package", default=os.environ.get("PFSENSE_PACKAGE") or None, help="Override the pfSense package name; pass an empty value to skip")
     args = parser.parse_args()
     if not 1024 <= args.ssh_port <= 65535:
         parser.error("--ssh-port must be between 1024 and 65535")
@@ -119,6 +120,11 @@ def main():
         value = collection.get(field)
         if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_]+", value):
             parser.error(f"{galaxy_path} must define a valid collection {field}")
+    package = args.package
+    if package is None and collection["name"] != "COLLECTION" and (collection["namespace"], collection["name"]) != ("pfsensible", "core"):
+        package = f"pfSense-pkg-{collection['name']}"
+    if package and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9+_.-]*", package):
+        parser.error("Invalid pfSense package name")
     image = args.image.resolve(strict=True)
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -163,6 +169,7 @@ def main():
         "all": {
             "children": {
                 "pfsense": {
+                    "vars": {"system_package": package or ""},
                     "hosts": {
                         "appliance": {
                             "ansible_host": "127.0.0.1",
@@ -172,7 +179,7 @@ def main():
                             "ansible_ssh_common_args": shlex.join(ssh_options),
                             "ansible_remote_tmp": "/tmp/pfsensible-ansible",
                         }
-                    }
+                    },
                 }
             }
         }
@@ -206,7 +213,7 @@ def main():
         "-drive",
         "file=" + str(output / "seed.iso") + ",media=cdrom,readonly=on,format=raw",
         "-netdev",
-        "user,id=wan,restrict=on",
+        "user,id=wan" if package else "user,id=wan,restrict=on",
         "-device",
         "virtio-net-pci,netdev=wan,mac=52:54:00:12:34:01",
         "-netdev",
@@ -220,7 +227,15 @@ def main():
     ]
     metadata = {"accelerator": "kvm" if accelerated else "tcg", "kvm_present": os.path.exists("/dev/kvm"), "command": qemu}
     (output / "vm.json").write_text(json.dumps(metadata, indent=2))
-    env = dict(os.environ, ANSIBLE_COLLECTIONS_PATH=str(output / "collections"), ANSIBLE_LOCAL_TEMP=str(output / "ansible-tmp"), ANSIBLE_NOCOLOR="1")
+    dependency_paths = os.environ.get("ANSIBLE_COLLECTIONS_PATH") or os.environ.get("ANSIBLE_COLLECTIONS_PATHS")
+    if not dependency_paths:
+        dependency_paths = os.pathsep.join((str(Path.home() / ".ansible/collections"), "/usr/share/ansible/collections"))
+    env = dict(
+        os.environ,
+        ANSIBLE_COLLECTIONS_PATH=os.pathsep.join((str(output / "collections"), dependency_paths)),
+        ANSIBLE_LOCAL_TEMP=str(output / "ansible-tmp"),
+        ANSIBLE_NOCOLOR="1",
+    )
     process = None
     try:
         with (output / "qemu.log").open("w") as qemu_log:
@@ -254,7 +269,8 @@ def main():
             raise RuntimeError("Unable to identify appliance Python; inspect preflight.log")
         inventory["all"]["children"]["pfsense"]["hosts"]["appliance"]["ansible_python_interpreter"] = interpreters[0]
         (output / "inventory.json").write_text(json.dumps(inventory, indent=2))
-        with (output / "ansible.log").open("w") as log:
+        ansible_log = output / "ansible.log"
+        with ansible_log.open("w") as log:
             result = subprocess.run(
                 [args.ansible_playbook, "-i", str(output / "inventory.json"), str(ROOT / "tests/system/playbook.yml")],
                 env=env,
@@ -263,7 +279,10 @@ def main():
                 timeout=1800,
                 check=False,
             )
-        print((output / "ansible.log").read_text(), flush=True)
+        # The default callback labels pending retries as failures, even when the task later succeeds.
+        log_text = re.sub(r"^FAILED - RETRYING:", "RETRYING:", ansible_log.read_text(), flags=re.MULTILINE)
+        ansible_log.write_text(log_text)
+        print(log_text, flush=True)
         if result.returncode:
             raise RuntimeError("Appliance assertions failed; inspect ansible.log")
     finally:
